@@ -144,7 +144,7 @@ const Footer = () => {
         rel="noreferrer"
         aria-label="Contactar por WhatsApp"
         title="Contáctanos por WhatsApp"
-        className="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-2xl text-white shadow-xl transition-transform hover:scale-110"
+        className="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#a96776] hover:bg-[#80515b] text-2xl text-white shadow-xl transition-transform hover:scale-110"
       >
         ☎
       </a>

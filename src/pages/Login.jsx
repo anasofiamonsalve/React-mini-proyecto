@@ -1,6 +1,7 @@
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
+import RegisterModal from "../components/RegisterModal.jsx";
 
 import torta from "../assets/images/login1.png";
 import cupcakes from "../assets/images/login2.png";
@@ -24,6 +25,13 @@ const Login = () => {
   const [touched, setTouched] = useState({});
   const [feedback, setFeedback] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  // ESTADO PARA ABRIR Y CERRAR EL MODAL DE REGISTRO
+  const [registerOpen, setRegisterOpen] = useState(false);
+
+  const closeRegister = useCallback(() => {
+    setRegisterOpen(false);
+  }, []);
 
   // REQUISITOS DE SEGURIDAD
   const passwordRules = [
@@ -630,12 +638,13 @@ const Login = () => {
               ¿Todavía no tienes una cuenta?
             </p>
 
-            <Link
-              to="/registro"
-              className="mt-3 inline-block font-bold text-[#a96776] no-underline hover:text-[#68434a] hover:underline"
+            <button
+              type="button"
+              onClick={() => setRegisterOpen(true)}
+              className="mt-3 inline-block bg-transparent border-0 font-bold text-[#a96776] transition hover:text-[#68434a] hover:underline"
             >
               Crear una cuenta
-            </Link>
+            </button>
 
           </div>
 
@@ -656,6 +665,12 @@ const Login = () => {
         </section>
 
       </div>
+
+      {/* MODAL DE REGISTRO */}
+      <RegisterModal
+        isOpen={registerOpen}
+        onClose={closeRegister}
+      />
 
     </main>
   );

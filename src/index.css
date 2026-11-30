@@ -350,3 +350,82 @@
   }
 
 }
+
+/* INVITACIÓN FINAL CENTRADA */
+
+.cta-final-dulce {
+  width: calc(100% - 3rem);
+  max-width: 80rem;
+  margin: 0 auto 5rem !important;
+  padding: clamp(3rem, 6vw, 5rem) 1.5rem;
+  border-radius: 2rem;
+  background: linear-gradient(
+    120deg,
+    #80515b,
+    #b87988
+  );
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.cta-final-contenido {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cta-final-etiqueta {
+  color: #ffe6eb;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  margin-bottom: 20px;
+}
+
+.cta-final-contenido h2 {
+  color: #ffffff;
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0 auto;
+}
+
+.cta-final-contenido p {
+  max-width: 38rem;
+  margin: 22px auto 30px;
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.cta-final-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px 32px;
+  border-radius: 50px;
+  background: #fffaf6;
+  color: #80515b;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: all 0.3s ease;
+}
+
+.cta-final-boton:hover {
+  background: #f8e2e5;
+  color: #68434a;
+  transform: translateY(-3px);
+}
+
+@media (max-width: 600px) {
+  .cta-final-dulce {
+    width: calc(100% - 2rem);
+    padding: 3rem 1.25rem;
+  }
+}
