@@ -1,7 +1,5 @@
-
-import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
-import RegisterModal from "../components/RegisterModal.jsx";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
 import torta from "../assets/images/login1.png";
 import cupcakes from "../assets/images/login2.png";
@@ -11,9 +9,12 @@ import bollos from "../assets/images/login5.png";
 import postres from "../assets/images/login6.png";
 import croissants from "../assets/images/login7.png";
 
-const API_URL = "http://127.0.0.1:8000";
+// Dirección del Backend FastAPI.
+const API_URL = "http://127.0.0.1:8000/api";
 
 const Login = () => {
+  const navigate = useNavigate();
+
   const [form, setForm] = useState({
     email: "",
     password: "",
@@ -26,14 +27,7 @@ const Login = () => {
   const [feedback, setFeedback] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  // ESTADO PARA ABRIR Y CERRAR EL MODAL DE REGISTRO
-  const [registerOpen, setRegisterOpen] = useState(false);
-
-  const closeRegister = useCallback(() => {
-    setRegisterOpen(false);
-  }, []);
-
-  // REQUISITOS DE SEGURIDAD
+  // Requisitos visuales de seguridad de la contraseña.
   const passwordRules = [
     {
       label: "Mínimo 10 caracteres",
@@ -57,11 +51,9 @@ const Login = () => {
     },
   ];
 
-  const progress = passwordRules.filter(
-    (rule) => rule.valid
-  ).length;
+  const progress = passwordRules.filter((rule) => rule.valid).length;
 
-  // VALIDAR CORREO
+  // Validar correo electrónico.
   const validateEmail = (value) => {
     if (!value.trim()) {
       return "El correo electrónico es obligatorio.";
@@ -69,14 +61,14 @@ const Login = () => {
 
     const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!regex.test(value)) {
+    if (!regex.test(value.trim())) {
       return "Ingresa un correo electrónico válido.";
     }
 
     return "";
   };
 
-  // VALIDAR CONTRASEÑA
+  // Validar contraseña según los criterios del formulario.
   const validatePassword = (value) => {
     if (!value) return "La contraseña es obligatoria.";
 
@@ -103,7 +95,7 @@ const Login = () => {
     return "";
   };
 
-  // ACTUALIZAR CAMPOS
+  // Actualizar campos y validar en tiempo real.
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -128,7 +120,7 @@ const Login = () => {
     setFeedback(null);
   };
 
-  // VALIDAR AL SALIR DEL CAMPO
+  // Validar al salir del campo.
   const handleBlur = (e) => {
     const { name, value } = e.target;
 
@@ -146,7 +138,7 @@ const Login = () => {
     }));
   };
 
-  // INICIAR SESIÓN
+  // Iniciar sesión mediante FastAPI y redirigir según el rol.
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -177,46 +169,77 @@ const Login = () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Accept: "application/json",
         },
         body: JSON.stringify({
-          email: form.email,
+          email: form.email.trim().toLowerCase(),
           password: form.password,
-          remember_me: rememberMe,
+          rememberMe,
         }),
       });
 
       const data = await response.json().catch(() => ({}));
 
-      if (response.status === 401 || response.status === 400) {
-        throw new Error("El correo o la contraseña son incorrectos.");
-      }
-
-      if (response.status === 403) {
-        throw new Error("No tienes permisos para ingresar.");
-      }
-
       if (!response.ok) {
+        let message = "No fue posible iniciar sesión.";
+
+        if (response.status === 401) {
+          message = "El correo o la contraseña son incorrectos.";
+        } else if (response.status === 403) {
+          message =
+            typeof data.detail === "string"
+              ? data.detail
+              : "Tu cuenta está inactiva o no tienes permisos.";
+        } else if (Array.isArray(data.detail)) {
+          message = data.detail.map((item) => item.msg).join(" ");
+        } else if (typeof data.detail === "string") {
+          message = data.detail;
+        }
+
+        throw new Error(message);
+      }
+
+      if (!data.access_token || !data.user) {
         throw new Error(
-          typeof data.detail === "string"
-            ? data.detail
-            : "No fue posible iniciar sesión."
+          "El servidor no devolvió los datos necesarios para iniciar sesión."
         );
       }
 
-      setFeedback({
-        type: "success",
-        text: "El servidor respondió correctamente.",
-      });
+      const destinations = {
+        Administrador: "/panel/admin",
+        Empleado: "/panel/empleado",
+        Cliente: "/cliente",
+      };
 
+      const destination = destinations[data.user.role];
+
+      if (!destination) {
+        throw new Error(
+          "El rol recibido no tiene una página de destino configurada."
+        );
+      }
+
+      // Limpiar posibles datos de sesiones anteriores.
+      localStorage.removeItem("de_access_token");
+      localStorage.removeItem("de_user");
+      sessionStorage.removeItem("de_access_token");
+      sessionStorage.removeItem("de_user");
+
+      // Recordarme mantiene la sesión al cerrar el navegador.
+      // Si no se marca, la sesión se conserva solo en esta pestaña.
+      const storage = rememberMe ? localStorage : sessionStorage;
+      storage.setItem("de_access_token", data.access_token);
+      storage.setItem("de_user", JSON.stringify(data.user));
+
+      navigate(destination, { replace: true });
     } catch (error) {
       setFeedback({
         type: "error",
         text:
-          error.message === "Failed to fetch"
-            ? "No se pudo conectar con el servidor. La autenticación estará disponible al integrar FastAPI."
-            : error.message,
+          error instanceof TypeError
+            ? "No se pudo conectar con FastAPI. Comprueba que el servidor esté activo en http://127.0.0.1:8000 y que CORS permita el origen de React."
+            : error.message || "Ocurrió un error al iniciar sesión.",
       });
-
     } finally {
       setLoading(false);
     }
@@ -224,15 +247,10 @@ const Login = () => {
 
   return (
     <main className="min-h-screen bg-[#fffaf6] px-4 py-10 sm:px-8 sm:py-14">
-
       <div className="mx-auto grid w-full max-w-6xl grid-cols-1 overflow-hidden rounded-[30px] border border-[#f0dce0] bg-white shadow-[0_15px_60px_rgba(104,67,74,0.10)] lg:grid-cols-2">
-
         {/* COLUMNA IZQUIERDA: PRESENTACIÓN */}
-
         <section className="flex flex-col bg-[#f8e5e6] p-6 sm:p-9 lg:p-10">
-
           <div className="mb-7">
-
             <p className="text-sm font-bold tracking-[0.18em] text-[#a96776]">
               🧁 DULCE ENCANTO
             </p>
@@ -242,17 +260,13 @@ const Login = () => {
             </h2>
 
             <p className="mt-4 max-w-md text-sm leading-7 text-[#805b61]">
-              Los momentos más especiales merecen un toque
-              de dulzura. Creamos preparaciones llenas de
-              sabor, amor y creatividad.
+              Los momentos más especiales merecen un toque de dulzura.
+              Creamos preparaciones llenas de sabor, amor y creatividad.
             </p>
-
           </div>
 
           {/* FOTOGRAFÍA PRINCIPAL */}
-
           <div className="relative h-[260px] overflow-hidden rounded-3xl shadow-lg sm:h-[350px]">
-
             <img
               src={torta}
               alt="Torta especial de Dulce Encanto"
@@ -262,124 +276,92 @@ const Login = () => {
             <div className="absolute inset-0 bg-gradient-to-t from-[#51323b]/80 via-transparent to-transparent" />
 
             <div className="absolute bottom-0 left-0 p-6 text-white">
-
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
                 Pastelería artesanal
               </p>
 
-              <h3 className="mt-2 text-2xl font-bold">
-                Hecho con amor
-              </h3>
+              <h3 className="mt-2 text-2xl font-bold">Hecho con amor</h3>
 
               <p className="mt-2 text-sm text-white/90">
                 Pequeños detalles, grandes sonrisas.
               </p>
-
             </div>
-
           </div>
 
           {/* FOTOGRAFÍAS SECUNDARIAS */}
-
           <div className="mt-5 grid grid-cols-2 gap-4">
-
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-
               <img
                 src={cupcakes}
                 alt="Cupcakes de Dulce Encanto"
                 className="h-28 w-full object-cover sm:h-32"
               />
-
               <p className="px-3 py-3 text-center text-xs font-semibold text-[#80515b]">
                 Cupcakes especiales
               </p>
-
             </div>
 
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-
               <img
                 src={tartaletas}
                 alt="Tartaletas de frutas"
                 className="h-28 w-full object-cover sm:h-32"
               />
-
               <p className="px-3 py-3 text-center text-xs font-semibold text-[#80515b]">
                 Delicias artesanales
               </p>
-
             </div>
 
-                        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-
+            <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
               <img
                 src={galletas}
                 alt="Galletas caseras y decoradas"
                 className="h-28 w-full object-cover sm:h-32"
               />
-
               <p className="px-3 py-3 text-center text-xs font-semibold text-[#80515b]">
                 Galletas caseras y decoradas
               </p>
-
             </div>
 
-                        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-
+            <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
               <img
                 src={bollos}
-                alt="bollos de canela"
+                alt="Bollos de canela"
                 className="h-28 w-full object-cover sm:h-32"
               />
-
               <p className="px-3 py-3 text-center text-xs font-semibold text-[#80515b]">
-                Bollos deliciciosos
+                Bollos deliciosos
               </p>
-
             </div>
 
-                        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-
+            <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
               <img
                 src={postres}
-                alt="Postres deliciosos"
+                alt="Postres variados"
                 className="h-28 w-full object-cover sm:h-32"
               />
-
               <p className="px-3 py-3 text-center text-xs font-semibold text-[#80515b]">
-                Postres de varios favores
+                Postres variados
               </p>
-
             </div>
 
-                        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-
+            <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
               <img
                 src={croissants}
                 alt="Croissants recién horneados"
                 className="h-28 w-full object-cover sm:h-32"
               />
-
               <p className="px-3 py-3 text-center text-xs font-semibold text-[#80515b]">
                 Croissants recién horneados
               </p>
-
             </div>
-
           </div>
-
         </section>
 
-
         {/* COLUMNA DERECHA: INICIO DE SESIÓN */}
-
         <section className="flex flex-col justify-center px-6 py-10 sm:px-10 sm:py-12 lg:px-14 lg:py-14">
-
           {/* ENCABEZADO */}
-
           <div className="mb-9">
-
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-[#bd7888]">
               Tu cuenta personal
             </p>
@@ -389,25 +371,15 @@ const Login = () => {
             </h1>
 
             <p className="mt-4 text-sm leading-7 text-[#876f70]">
-              Ingresa tus datos para acceder a Dulce Encanto
-              y seguir disfrutando de nuestras deliciosas creaciones.
+              Ingresa tus datos para acceder a Dulce Encanto y seguir disfrutando
+              de nuestras deliciosas creaciones.
             </p>
-
           </div>
 
-
           {/* FORMULARIO */}
-
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-            className="w-full"
-          >
-
+          <form onSubmit={handleSubmit} noValidate className="w-full">
             {/* CORREO */}
-
             <div className="mb-7">
-
               <label
                 htmlFor="email"
                 className="mb-3 block text-sm font-bold text-[#68434a]"
@@ -424,6 +396,7 @@ const Login = () => {
                 onBlur={handleBlur}
                 placeholder="ejemplo@correo.com"
                 autoComplete="email"
+                maxLength={254}
                 required
                 className={`w-full rounded-xl border bg-[#fffaf8] px-5 py-4 text-sm text-[#68434a] outline-none transition placeholder:text-[#b8a3a3] focus:border-[#bd7888] focus:ring-4 focus:ring-[#f8e5e6] ${
                   touched.email && errors.email
@@ -433,9 +406,7 @@ const Login = () => {
               />
 
               {touched.email && errors.email && (
-                <p className="mt-3 text-xs text-red-600">
-                  ⚠ {errors.email}
-                </p>
+                <p className="mt-3 text-xs text-red-600">⚠ {errors.email}</p>
               )}
 
               {touched.email && !errors.email && (
@@ -443,14 +414,10 @@ const Login = () => {
                   ✓ Correo válido
                 </p>
               )}
-
             </div>
 
-
             {/* CONTRASEÑA */}
-
             <div className="mb-7">
-
               <label
                 htmlFor="password"
                 className="mb-3 block text-sm font-bold text-[#68434a]"
@@ -459,7 +426,6 @@ const Login = () => {
               </label>
 
               <div className="relative">
-
                 <input
                   id="password"
                   name="password"
@@ -480,59 +446,35 @@ const Login = () => {
 
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
+                  onClick={() => setShowPassword((previous) => !previous)}
                   className="absolute right-5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#a96776] hover:text-[#68434a]"
                 >
                   {showPassword ? "Ocultar" : "Mostrar"}
                 </button>
-
               </div>
 
-
               {/* REQUISITOS DE SEGURIDAD */}
-
               {(touched.password || form.password.length > 0) && (
-
                 <div className="mt-5 rounded-2xl border border-[#f0dce0] bg-[#fffaf8] p-5">
-
                   <div className="mb-4 flex items-center justify-between">
-
                     <p className="text-xs font-bold text-[#68434a]">
                       Seguridad de tu contraseña
                     </p>
-
                     <span className="text-xs font-bold text-[#a96776]">
                       {progress}/5
                     </span>
-
                   </div>
-
-
-                  {/* BARRA DE PROGRESO */}
 
                   <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-[#f0dce0]">
-
                     <div
                       className="h-full rounded-full bg-[#bd7888] transition-all duration-300"
-                      style={{
-                        width: `${(progress / 5) * 100}%`,
-                      }}
+                      style={{ width: `${(progress / 5) * 100}%` }}
                     />
-
                   </div>
 
-
-                  {/* LISTA DE VALIDACIONES */}
-
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-
                     {passwordRules.map((rule, index) => (
-
-                      <div
-                        key={index}
-                        className="flex items-center gap-2"
-                      >
-
+                      <div key={index} className="flex items-center gap-2">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${
                             rule.valid
@@ -552,15 +494,10 @@ const Login = () => {
                         >
                           {rule.label}
                         </span>
-
                       </div>
-
                     ))}
-
                   </div>
-
                 </div>
-
               )}
 
               {touched.password && errors.password && (
@@ -568,25 +505,18 @@ const Login = () => {
                   ⚠ {errors.password}
                 </p>
               )}
-
             </div>
 
-
             {/* RECORDARME Y RECUPERACIÓN */}
-
             <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-
               <label className="flex cursor-pointer items-center gap-2 text-sm text-[#765d5b]">
-
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
                   className="h-4 w-4 accent-[#bd7888]"
                 />
-
                 Recordarme
-
               </label>
 
               <Link
@@ -595,14 +525,10 @@ const Login = () => {
               >
                 ¿Olvidaste tu contraseña?
               </Link>
-
             </div>
 
-
             {/* MENSAJES */}
-
             {feedback && (
-
               <div
                 role="alert"
                 className={`mb-6 rounded-xl p-4 text-sm leading-6 ${
@@ -613,12 +539,9 @@ const Login = () => {
               >
                 {feedback.text}
               </div>
-
             )}
 
-
             {/* BOTÓN DE INGRESO */}
-
             <button
               type="submit"
               disabled={loading}
@@ -626,52 +549,33 @@ const Login = () => {
             >
               {loading ? "Verificando..." : "Iniciar sesión"}
             </button>
-
           </form>
 
-
           {/* REGISTRO */}
-
           <div className="mt-8 rounded-2xl bg-[#fff7f5] px-5 py-6 text-center">
-
             <p className="text-sm text-[#765d5b]">
               ¿Todavía no tienes una cuenta?
             </p>
 
-            <button
-              type="button"
-              onClick={() => setRegisterOpen(true)}
-              className="mt-3 inline-block bg-transparent border-0 font-bold text-[#a96776] transition hover:text-[#68434a] hover:underline"
+            <Link
+              to="/registro"
+              className="mt-3 inline-block font-bold text-[#a96776] no-underline hover:text-[#68434a] hover:underline"
             >
               Crear una cuenta
-            </button>
-
+            </Link>
           </div>
 
-
           {/* VOLVER AL INICIO */}
-
           <div className="mt-7 text-center">
-
             <Link
               to="/"
               className="text-sm text-[#876f70] no-underline transition hover:text-[#bd7888]"
             >
               ← Volver al inicio
             </Link>
-
           </div>
-
         </section>
-
       </div>
-
-      {/* MODAL DE REGISTRO */}
-      <RegisterModal
-        isOpen={registerOpen}
-        onClose={closeRegister}
-      />
-
     </main>
   );
 };

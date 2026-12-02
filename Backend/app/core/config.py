@@ -9,6 +9,9 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     database_url: str = ""
     frontend_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    secret_key: str = ""
+    access_token_expire_minutes: int = 30
+    remember_token_expire_days: int = 14
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
