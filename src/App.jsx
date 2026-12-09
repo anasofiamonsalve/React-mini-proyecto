@@ -11,9 +11,16 @@ import Login from "./pages/Login.jsx";
 import Registro from "./pages/Registro.jsx";
 import RecoverPassword from "./pages/RecoverPassword.jsx";
 
+import Products from "./pages/Products.jsx";
+import ProductDetail from "./pages/ProductDetail.jsx";
+import Services from "./pages/Services.jsx";
+import Cart from "./pages/Cart.jsx";
+
 import AdminPanel from "./pages/AdminPanel.jsx";
 import EmployeePanel from "./pages/EmployeePanel.jsx";
 import CustomerPortal from "./pages/CustomerPortal.jsx";
+
+import { CartProvider } from "./context/CartContext.jsx";
 
 import "./App.css";
 
@@ -23,49 +30,54 @@ const App = () => {
   const isDashboard = location.pathname.startsWith("/panel/");
 
   return (
-    <>
-      {!isDashboard && <Header />}
+    <CartProvider>
+      <>
+        {!isDashboard && <Header />}
 
-      <Routes>
-        {/* PÁGINAS PÚBLICAS */}
-        <Route path="/" element={<Index />} />
-        <Route path="/nosotros" element={<Nosotros />} />
-        <Route path="/contacto" element={<Contacto />} />
+        <Routes>
+          {/* PÁGINAS PRINCIPALES */}
+          <Route path="/" element={<Index />} />
+          <Route path="/nosotros" element={<Nosotros />} />
+          <Route path="/contacto" element={<Contacto />} />
 
-        {/* AUTENTICACIÓN */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/registro" element={<Registro />} />
-        <Route path="/recuperar" element={<RecoverPassword />} />
+          {/* CATÁLOGO Y COMPRAS */}
+          <Route path="/productos" element={<Products />} />
+          <Route path="/productos/:id" element={<ProductDetail />} />
+          <Route path="/carrito" element={<Cart />} />
+          <Route path="/servicios" element={<Services />} />
 
-        {/* PANELES INTERNOS */}
-        <Route path="/panel/admin" element={<AdminPanel />} />
-        <Route path="/panel/empleado" element={<EmployeePanel />} />
+          {/* AUTENTICACIÓN */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/registro" element={<Registro />} />
+          <Route path="/recuperar" element={<RecoverPassword />} />
 
-        {/* ÁREA PRIVADA DEL CLIENTE */}
-        <Route
-          path="/cliente"
-          element={<CustomerPortal />}
-        />
+          {/* PANELES INTERNOS */}
+          <Route path="/panel/admin" element={<AdminPanel />} />
+          <Route path="/panel/empleado" element={<EmployeePanel />} />
 
-        {/* PÁGINA NO ENCONTRADA */}
-        <Route
-          path="*"
-          element={
-            <div className="mx-auto max-w-3xl px-6 py-20 text-center">
-              <h1 className="font-serif text-4xl font-bold text-[#68434a]">
-                404
-              </h1>
+          {/* ÁREA PRIVADA DEL CLIENTE */}
+          <Route path="/cliente" element={<CustomerPortal />} />
 
-              <p className="mt-4 text-[#876f70]">
-                La página que buscas no existe.
-              </p>
-            </div>
-          }
-        />
-      </Routes>
+          {/* PÁGINA NO ENCONTRADA */}
+          <Route
+            path="*"
+            element={
+              <div className="mx-auto max-w-3xl px-6 py-20 text-center">
+                <h1 className="font-serif text-4xl font-bold text-[#68434a]">
+                  404
+                </h1>
 
-      {!isDashboard && <Footer />}
-    </>
+                <p className="mt-4 text-[#876f70]">
+                  La página que buscas no existe.
+                </p>
+              </div>
+            }
+          />
+        </Routes>
+
+        {!isDashboard && <Footer />}
+      </>
+    </CartProvider>
   );
 };
 
