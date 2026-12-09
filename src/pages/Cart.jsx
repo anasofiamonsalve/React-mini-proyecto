@@ -1,10 +1,6 @@
-
 import { Link } from "react-router-dom";
 import { useCart } from "../context/CartContext.jsx";
 import "./Cart.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
 const imageFiles = import.meta.glob(
   "../assets/images/*.{png,jpg,jpeg,webp}",
@@ -185,7 +181,7 @@ const Cart = () => {
               <div className="cart-summary-divider" />
 
               <div className="cart-total-row">
-                <span>Total de productos</span>
+                <span>Total estimado</span>
                 <strong>{formatPrice(total)}</strong>
               </div>
 
@@ -195,10 +191,10 @@ const Cart = () => {
               </p>
 
               <Link
-                to="/cliente"
+                to="/checkout"
                 className="cart-primary-button cart-request-button"
               >
-                Continuar con mi solicitud
+                Continuar al checkout
               </Link>
 
               <p className="cart-secure-note">

@@ -322,3 +322,99 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* ==========================================================
+   PAGOS DEL CLIENTE
+========================================================== */
+
+.customer-payment-summary {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff8f4;
+  border: 1px solid #f2dfe0;
+}
+
+.customer-payment-summary p {
+  margin: 4px 0;
+  color: #68434a;
+  font-size: 0.82rem;
+}
+
+.customer-payment-summary strong {
+  color: #80515b;
+}
+
+.customer-payment-history {
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid #f0dfe0;
+}
+
+.customer-payment-history > details > summary {
+  cursor: pointer;
+  color: #80515b;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.customer-payment-history-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.customer-payment-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 13px;
+  border: 1px solid #f0dfe0;
+  border-radius: 12px;
+  background: #fffaf8;
+}
+
+.customer-payment-history-item p {
+  margin: 4px 0;
+  color: #80515b;
+  font-size: 0.84rem;
+}
+
+.customer-payment-history-item small {
+  display: block;
+  margin-top: 4px;
+  color: #876f70;
+  font-size: 0.78rem;
+}
+
+.customer-reservation-status .customer-payment-summary {
+  text-align: left;
+}
+
+.customer-reservation-status > .customer-btn {
+  margin-top: 12px;
+  white-space: nowrap;
+}
+
+.customer-payment-history-item .customer-status-pill {
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .customer-payment-history-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .customer-payment-history-item .customer-status-pill {
+    align-self: flex-start;
+  }
+
+  .customer-payment-summary {
+    box-sizing: border-box;
+  }
+}

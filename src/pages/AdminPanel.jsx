@@ -25,7 +25,8 @@ const productImageMap = {
   productos10: productImage10,
 };
 
-const API_URL = "http://127.0.0.1:8000/api";
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
 const menu = [
   { id: "dashboard", label: "Resumen general", icon: "▦" },
@@ -164,6 +165,7 @@ const AdminPanel = () => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [quoteDrafts, setQuoteDrafts] = useState({});
   const [inventory, setInventory] = useState([]);
   const [loadingInventory, setLoadingInventory] = useState(true);
   const [inventoryError, setInventoryError] = useState("");
@@ -426,6 +428,54 @@ const AdminPanel = () => {
       });
       setOrders((current) => current.map((item) => item.id === order.id ? { ...item, status: updated.status } : item));
       setFeedback(`El estado del pedido ${order.orderNumber || `#${order.id}`} se actualizó correctamente.`);
+    } catch (error) {
+      handleAuthError(error, setOrderError);
+    } finally {
+      setRowBusyId(null);
+    }
+  };
+
+  const saveOrderQuote = async (order) => {
+    const draft = quoteDrafts[order.id] || {};
+    const total = Number(draft.total ?? order.total ?? 0);
+    const depositPercent = Number(draft.depositPercent ?? order.depositPercent ?? 50);
+    const quoteNotes = String(draft.quoteNotes ?? order.quoteNotes ?? "");
+    if (!Number.isFinite(total) || total <= 0) {
+      setOrderError("El total de la cotización debe ser mayor que cero.");
+      return;
+    }
+    if (!Number.isFinite(depositPercent) || depositPercent <= 0 || depositPercent > 100) {
+      setOrderError("El porcentaje del abono debe estar entre 1 y 100.");
+      return;
+    }
+    setRowBusyId(order.id);
+    setOrderError("");
+    setFeedback("");
+    try {
+      await adminRequest(`/admin/orders/${order.id}/quote`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ total, deposit_percent: depositPercent, quote_notes: quoteNotes }),
+      });
+      await loadOrders(token, { silent: true });
+      setFeedback(`La cotización del pedido ${order.orderNumber || `#${order.id}`} se guardó correctamente.`);
+    } catch (error) {
+      handleAuthError(error, setOrderError);
+    } finally {
+      setRowBusyId(null);
+    }
+  };
+
+  const reviewOrderPayment = async (order, payment, nextStatus) => {
+    setRowBusyId(order.id);
+    setOrderError("");
+    setFeedback("");
+    try {
+      await adminRequest(`/admin/orders/${order.id}/payments/${payment.id}/status`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      await loadOrders(token, { silent: true });
+      setFeedback(nextStatus === "confirmed" ? "Abono confirmado correctamente." : "Abono rechazado correctamente.");
     } catch (error) {
       handleAuthError(error, setOrderError);
     } finally {
@@ -1221,14 +1271,51 @@ const AdminPanel = () => {
                     {order.notes && <p style={{ margin: "9px 0 0", padding: "8px 10px", borderRadius: 9, background: "#fff8ed", color: "#806447", fontSize: 12 }}>Nota: {order.notes}</p>}
                   </div>
 
+                  <div style={{ padding: 13, borderRadius: 12, background: "#fffaf6", border: "1px solid #eee1d8", display: "grid", gap: 9 }}>
+                    <strong style={{ color: "#60483d", fontSize: 13 }}>Cotización</strong>
+                    <label style={{ display: "grid", gap: 4, fontSize: 11, color: "#8b786d" }}>Total cotizado
+                      <input className="de-input" type="number" min="1" step="0.01" value={quoteDrafts[order.id]?.total ?? (order.quoteStatus === "sent" ? order.total : "")} placeholder="Ingresa el total" onChange={(e) => setQuoteDrafts((current) => ({ ...current, [order.id]: { ...current[order.id], total: e.target.value } }))} />
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 11, color: "#8b786d" }}>Porcentaje de abono (informativo)
+                      <input className="de-input" type="number" min="1" max="100" step="1" value={quoteDrafts[order.id]?.depositPercent ?? order.depositPercent ?? 50} onChange={(e) => setQuoteDrafts((current) => ({ ...current, [order.id]: { ...current[order.id], depositPercent: e.target.value } }))} />
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 11, color: "#8b786d" }}>Notas para la cotización
+                      <textarea className="de-input" rows="2" value={quoteDrafts[order.id]?.quoteNotes ?? order.quoteNotes ?? ""} onChange={(e) => setQuoteDrafts((current) => ({ ...current, [order.id]: { ...current[order.id], quoteNotes: e.target.value } }))} placeholder="Detalles o condiciones de la cotización" />
+                    </label>
+                    <button type="button" className="de-btn de-btn-secondary" onClick={() => saveOrderQuote(order)} disabled={rowBusyId === order.id}>
+                      {order.quoteStatus === "sent" ? "Actualizar cotización" : "Guardar y enviar cotización"}
+                    </button>
+                    <small style={{ color: "#8b786d" }}>Estado: {order.quoteStatus === "sent" ? "Cotización enviada" : "Pendiente de cotización"}</small>
+                  </div>
+
+                  <div style={{ padding: 13, borderRadius: 12, background: "#f8f6fb", border: "1px solid #e8e0ef", display: "grid", gap: 7 }}>
+                    <strong style={{ color: "#60483d", fontSize: 13 }}>Resumen de pagos</strong>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12 }}>
+                      <span>Total pagado y confirmado</span><strong>{money(order.totalPaid)}</strong>
+                      <span>Abonos en revisión</span><strong>{money(order.pendingTotal)}</strong>
+                      <span>Saldo pendiente</span><strong style={{ color: order.balance > 0 ? "#a74740" : "#267653" }}>{money(order.balance)}</strong>
+                    </div>
+                    <strong style={{ fontSize: 12, color: order.fullyPaid ? "#267653" : "#9a6416" }}>{order.fullyPaid ? "Pago total confirmado" : "Pago incompleto"}</strong>
+                    {(order.pendingPayments || []).length > 0 ? order.pendingPayments.map((payment) => (
+                      <div key={payment.id} style={{ padding: 9, borderRadius: 9, background: "#fff", border: "1px solid #e9e0eb", display: "grid", gap: 5 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12 }}><strong>{money(payment.amount)}</strong><span>{payment.paymentMethod || "Método no indicado"}</span></div>
+                        <small style={{ color: "#806f83" }}>Referencia: {payment.reference || "Sin referencia"} · {payment.notes || "Sin notas"}</small>
+                        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                          <button type="button" className="de-btn de-btn-secondary" disabled={rowBusyId === order.id} onClick={() => reviewOrderPayment(order, payment, "confirmed")}>Confirmar abono</button>
+                          <button type="button" className="de-btn de-btn-danger" disabled={rowBusyId === order.id} onClick={() => reviewOrderPayment(order, payment, "rejected")}>Rechazar</button>
+                        </div>
+                      </div>
+                    )) : <small style={{ color: "#8b786d" }}>No hay abonos pendientes de revisión.</small>}
+                  </div>
+
                   <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid #f0e8e2", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                     <div><span style={{ display: "block", fontSize: 11, color: "#9a887e" }}>Total</span><strong style={{ display: "block", fontSize: 20, color: "#9b5d65", marginTop: 2 }}>{money(order.total)}</strong></div>
                     <div style={{ minWidth: 150, flex: "0 1 180px" }}>
                       <label htmlFor={`order-status-${order.id}`} style={{ display: "block", fontSize: 11, color: "#8b786d", marginBottom: 5 }}>Actualizar estado</label>
                       <select id={`order-status-${order.id}`} className="de-select" style={{ width: "100%", minWidth: 0, fontSize: 12 }} value={order.status} disabled={rowBusyId === order.id} onChange={(e) => updateOrderStatus(order, e.target.value)}>
                         <option value="pending">Pendiente</option><option value="confirmed">Confirmado</option>
-                        <option value="preparing">En preparación</option><option value="ready">Listo para entregar</option>
-                        <option value="delivered">Entregado</option><option value="cancelled">Cancelado</option>
+                        <option value="preparing" disabled={!order.fullyPaid}>En preparación</option><option value="ready" disabled={!order.fullyPaid}>Listo para entregar</option>
+                        <option value="delivered" disabled={!order.fullyPaid}>Entregado</option><option value="cancelled">Cancelado</option>
                       </select>
                       {rowBusyId === order.id && <small style={{ display: "block", marginTop: 4, color: "#9b5d65" }}>Guardando cambio...</small>}
                       <button

@@ -1,0 +1,2 @@
+ALTER TABLE order_payments
+ADD COLUMN IF NOT EXISTS notes TEXT;

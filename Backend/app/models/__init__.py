@@ -9,6 +9,7 @@ from app.models.entities import (
     Order,
     OrderItem,
     OrderService,
+    Payment,
     Permission,
     Product,
     Role,

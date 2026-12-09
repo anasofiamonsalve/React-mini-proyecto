@@ -68,8 +68,11 @@ def _payment_summary(db: Session, order_id: int) -> dict:
 
     payments = db.execute(
         text("""
-            SELECT COALESCE(SUM(amount), 0) AS total_paid,
-                   COUNT(*) AS payment_count
+            SELECT
+                COALESCE(SUM(amount) FILTER (WHERE status = 'confirmed'), 0) AS total_paid,
+                COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0) AS pending_total,
+                COUNT(*) AS payment_count,
+                COUNT(*) FILTER (WHERE status = 'pending') AS pending_count
             FROM order_payments
             WHERE order_id = :order_id
         """),
@@ -79,6 +82,7 @@ def _payment_summary(db: Session, order_id: int) -> dict:
     total = _money(order["total"])
     deposit = _money(order["deposit_amount"])
     paid = _money(payments["total_paid"])
+    pending = _money(payments["pending_total"])
     balance = max(Decimal("0.00"), total - paid)
 
     return {
@@ -87,6 +91,8 @@ def _payment_summary(db: Session, order_id: int) -> dict:
         "depositPercent": float(order["deposit_percent"] or 50),
         "depositAmount": float(deposit),
         "totalPaid": float(paid),
+        "pendingTotal": float(pending),
+        "pendingPaymentCount": int(payments["pending_count"] or 0),
         "balance": float(balance),
         "paymentCount": int(payments["payment_count"] or 0),
         "depositCovered": order["quote_status"] == "sent" and paid >= deposit,
@@ -791,12 +797,32 @@ def list_orders(
                 u.email,
                 u.phone,
                 COALESCE(pay.total_paid, 0) AS total_paid,
-                COALESCE(pay.payment_count, 0) AS payment_count
+                COALESCE(pay.pending_total, 0) AS pending_total,
+                COALESCE(pay.payment_count, 0) AS payment_count,
+                COALESCE(pay.pending_payments, '[]'::json) AS pending_payments
             FROM orders AS o
             JOIN clients AS c ON c.id = o.client_id
             JOIN users AS u ON u.id = c.user_id
             LEFT JOIN (
-                SELECT order_id, SUM(amount) AS total_paid, COUNT(*) AS payment_count
+                SELECT
+                    order_id,
+                    SUM(amount) FILTER (WHERE status = 'confirmed') AS total_paid,
+                    SUM(amount) FILTER (WHERE status = 'pending') AS pending_total,
+                    COUNT(*) AS payment_count,
+                    COALESCE(
+                        json_agg(json_build_object(
+                            'id', id,
+                            'amount', amount,
+                            'paymentType', payment_type,
+                            'paymentMethod', payment_method,
+                            'reference', reference,
+                            'notes', NULL,
+                            'status', status,
+                            'createdAt', created_at
+                        ) ORDER BY created_at DESC, id DESC)
+                        FILTER (WHERE status = 'pending'),
+                        '[]'::json
+                    ) AS pending_payments
                 FROM order_payments
                 GROUP BY order_id
             ) AS pay ON pay.order_id = o.id
@@ -826,6 +852,7 @@ def list_orders(
 
             total = _money(row["total"])
             paid = _money(row["total_paid"])
+            pending_total = _money(row["pending_total"])
             deposit = _money(row["deposit_amount"])
 
             result.append({
@@ -844,6 +871,9 @@ def list_orders(
                 "depositAmount": float(deposit),
                 "quoteNotes": row["quote_notes"] or "",
                 "totalPaid": float(paid),
+                "pendingTotal": float(pending_total),
+                "pendingPaymentCount": len(row["pending_payments"] or []),
+                "pendingPayments": row["pending_payments"] or [],
                 "balance": float(max(Decimal("0.00"), total - paid)),
                 "paymentCount": int(row["payment_count"] or 0),
                 "depositCovered": row["quote_status"] == "sent" and paid >= deposit,
@@ -993,6 +1023,7 @@ def list_order_payments(
                 p.payment_method,
                 p.reference,
                 p.notes,
+                p.status,
                 p.created_at,
                 CONCAT_WS(' ', u.first_name, u.last_name) AS received_by_name
             FROM order_payments AS p
@@ -1012,6 +1043,7 @@ def list_order_payments(
                     "paymentMethod": row["payment_method"],
                     "reference": row["reference"] or "",
                     "notes": row["notes"] or "",
+                    "status": row["status"],
                     "createdAt": row["created_at"].isoformat() if row["created_at"] else None,
                     "receivedBy": row["received_by_name"] or "Administrador",
                 }
@@ -1107,7 +1139,8 @@ def create_order_payment(
                 payment_method,
                 reference,
                 notes,
-                received_by
+                received_by,
+                status
             )
             VALUES (
                 :order_id,
@@ -1116,7 +1149,8 @@ def create_order_payment(
                 :payment_method,
                 :reference,
                 :notes,
-                :received_by
+                :received_by,
+                'confirmed'
             )
         """), {
             "order_id": order_id,
@@ -1151,62 +1185,185 @@ def create_order_payment(
         raise HTTPException(status_code=500, detail="No fue posible registrar el pago en Neon.") from exc
 
 
-@router.delete("/orders/{order_id}", summary="Eliminar pedido y sus pagos asociados")
+@router.patch(
+    "/orders/{order_id}/payments/{payment_id}/status",
+    summary="Confirmar o rechazar un pago reportado por el cliente",
+)
+def review_order_payment(
+    order_id: int,
+    payment_id: int,
+    payload: dict,
+    acting_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    new_status = str(payload.get("status", "")).strip().lower()
+    if new_status not in {"confirmed", "rejected"}:
+        raise HTTPException(status_code=422, detail="El estado debe ser confirmed o rejected.")
+
+    try:
+        order = db.execute(
+            text("SELECT id, total, quote_status FROM orders WHERE id = :id FOR UPDATE"),
+            {"id": order_id},
+        ).mappings().first()
+        if order is None:
+            raise HTTPException(status_code=404, detail="No se encontró el pedido.")
+
+        payment = db.execute(
+            text("""
+                SELECT id, amount, status
+                FROM order_payments
+                WHERE id = :payment_id AND order_id = :order_id
+                FOR UPDATE
+            """),
+            {"payment_id": payment_id, "order_id": order_id},
+        ).mappings().first()
+        if payment is None:
+            raise HTTPException(status_code=404, detail="No se encontró el pago de este pedido.")
+        if payment["status"] != "pending":
+            raise HTTPException(status_code=409, detail="Este pago ya fue revisado y no se puede modificar nuevamente.")
+
+        if new_status == "confirmed":
+            summary = _payment_summary(db, order_id)
+            amount = _money(payment["amount"])
+            if amount > _money(summary["balance"]):
+                raise HTTPException(status_code=409, detail="Al confirmar este pago se superaría el total cotizado.")
+            db.execute(text("""
+                UPDATE order_payments
+                SET status = 'confirmed', received_by = :admin_id
+                WHERE id = :payment_id AND order_id = :order_id
+            """), {"admin_id": acting_admin.id, "payment_id": payment_id, "order_id": order_id})
+        else:
+            db.execute(text("""
+                UPDATE order_payments
+                SET status = 'rejected'
+                WHERE id = :payment_id AND order_id = :order_id
+            """), {"payment_id": payment_id, "order_id": order_id})
+
+        db.commit()
+        return {
+            "orderId": order_id,
+            "paymentId": payment_id,
+            "status": new_status,
+            **_payment_summary(db, order_id),
+            "message": "Pago confirmado correctamente." if new_status == "confirmed" else "Pago rechazado correctamente.",
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.exception("No se pudo revisar el pago %s del pedido %s", payment_id, order_id)
+        raise HTTPException(status_code=500, detail="No fue posible actualizar el estado del pago en Neon.") from exc
+
+
+@router.delete(
+    "/orders/{order_id}",
+    summary="Eliminar un pedido",
+)
 def delete_order(
     order_id: int,
-    _admin: User = Depends(get_current_admin),
+    admin=Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     try:
-        existing_order = db.execute(
-            text("SELECT id, order_number FROM orders WHERE id = :order_id FOR UPDATE"),
+        # Verificar que el pedido exista.
+        order = db.execute(
+            text(
+                """
+                SELECT id, order_number
+                FROM orders
+                WHERE id = :order_id
+                FOR UPDATE
+                """
+            ),
             {"order_id": order_id},
         ).mappings().first()
 
-        if existing_order is None:
-            raise HTTPException(status_code=404, detail="No se encontró el pedido solicitado.")
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="El pedido no existe.",
+            )
 
-        # Se eliminan primero los pagos y después los detalles.
+        # Verificar pagos en la tabla antigua.
+        old_payments = db.execute(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM payments
+                WHERE order_id = :order_id
+                """
+            ),
+            {"order_id": order_id},
+        ).scalar() or 0
+
+        # Verificar pagos en la tabla actual.
+        new_payments = db.execute(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM order_payments
+                WHERE order_id = :order_id
+                """
+            ),
+            {"order_id": order_id},
+        ).scalar() or 0
+
+        if old_payments > 0 or new_payments > 0:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "No se puede eliminar este pedido porque tiene "
+                    "pagos o abonos registrados. Conserva el historial "
+                    "financiero y cambia el estado del pedido a cancelado."
+                ),
+            )
+
+        # Eliminar primero los productos asociados.
         db.execute(
-            text("DELETE FROM order_payments WHERE order_id = :order_id"),
+            text(
+                """
+                DELETE FROM order_items
+                WHERE order_id = :order_id
+                """
+            ),
             {"order_id": order_id},
         )
+
+        # Eliminar el pedido.
         db.execute(
-            text("DELETE FROM order_items WHERE order_id = :order_id"),
-            {"order_id": order_id},
-        )
-        db.execute(
-            text("DELETE FROM order_services WHERE order_id = :order_id"),
-            {"order_id": order_id},
-        )
-        db.execute(
-            text("DELETE FROM orders WHERE id = :order_id"),
+            text(
+                """
+                DELETE FROM orders
+                WHERE id = :order_id
+                """
+            ),
             {"order_id": order_id},
         )
 
         db.commit()
 
         return {
-            "id": order_id,
-            "orderNumber": existing_order["order_number"],
-            "deleted": True,
-            "message": f'El pedido {existing_order["order_number"] or order_id} y sus pagos y detalles fueron eliminados correctamente.',
+            "message": "Pedido eliminado correctamente.",
+            "orderId": order_id,
         }
 
     except HTTPException:
         db.rollback()
         raise
-    except IntegrityError as exc:
-        db.rollback()
-        logger.exception("No se pudo eliminar el pedido %s", order_id)
-        raise HTTPException(
-            status_code=409,
-            detail="No se puede eliminar este pedido porque existen otros registros relacionados en la base de datos.",
-        ) from exc
+
     except SQLAlchemyError as exc:
         db.rollback()
-        logger.exception("No se pudo eliminar el pedido %s", order_id)
-        raise HTTPException(status_code=500, detail="No fue posible eliminar el pedido en Neon.") from exc
+
+        logger.exception(
+            "No se pudo eliminar el pedido %s",
+            order_id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Ocurrió un error al eliminar el pedido.",
+        ) from exc
 
 
 @router.patch("/orders/{order_id}/status", summary="Actualizar estado del pedido")
@@ -1241,19 +1398,15 @@ def update_order_status(
             if order["quote_status"] != "sent":
                 raise HTTPException(
                     status_code=409,
-                    detail="Primero debes registrar la cotización del pedido.",
+                    detail="Primero debes registrar y enviar la cotización del pedido.",
                 )
 
-            if _money(summary["totalPaid"]) < _money(summary["depositAmount"]):
+            # La preparación solo puede comenzar cuando el 100 % de la
+            # cotización esté cubierto por pagos confirmados por el administrador.
+            if not summary["fullyPaid"]:
                 raise HTTPException(
                     status_code=409,
-                    detail="No puedes avanzar el pedido hasta que el cliente cubra el abono requerido.",
-                )
-
-            if new_status == "delivered" and not summary["fullyPaid"]:
-                raise HTTPException(
-                    status_code=409,
-                    detail="No puedes marcar el pedido como entregado mientras tenga saldo pendiente.",
+                    detail=f"No puedes avanzar el pedido. Falta pagar {summary['balance']:.2f} para completar la cotización.",
                 )
 
         updated = db.execute(
@@ -1484,7 +1637,7 @@ def get_admin_reports(
         received = db.execute(text(f"""
             SELECT COALESCE(SUM(p.amount), 0) AS total_received
             FROM order_payments AS p
-            WHERE {payment_filter}
+            WHERE {payment_filter} AND p.status = 'confirmed' 
         """), params).mappings().first()
 
         status_rows = db.execute(text(f"""

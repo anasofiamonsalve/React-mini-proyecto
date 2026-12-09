@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -25,7 +26,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 
-# Tabla intermedia para la relación muchos-a-muchos roles <-> permisos.
 role_permissions = Table(
     "role_permissions",
     Base.metadata,
@@ -99,6 +99,7 @@ class User(Base):
     employee_profile: Mapped[Employee | None] = relationship(back_populates="user", uselist=False)
     inventory_movements: Mapped[list[InventoryMovement]] = relationship(back_populates="user")
     created_orders: Mapped[list[Order]] = relationship(back_populates="creator", foreign_keys="Order.created_by")
+    reviewed_payments: Mapped[list[Payment]] = relationship(back_populates="reviewed_by_user", foreign_keys="Payment.reviewed_by")
 
 
 class Client(Base):
@@ -247,6 +248,7 @@ class Order(Base):
     creator: Mapped[User] = relationship(back_populates="created_orders", foreign_keys=[created_by])
     items: Mapped[list[OrderItem]] = relationship(back_populates="order", cascade="all, delete-orphan")
     services: Mapped[list[OrderService]] = relationship(back_populates="order", cascade="all, delete-orphan")
+    payments: Mapped[list[Payment]] = relationship(back_populates="order", cascade="all, delete-orphan")
 
 
 class OrderItem(Base):
@@ -287,3 +289,47 @@ class OrderService(Base):
 
     order: Mapped[Order] = relationship(back_populates="services")
     service: Mapped[Service] = relationship(back_populates="order_services")
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    __table_args__ = (
+        CheckConstraint("method IN ('transferencia', 'efectivo')", name="chk_payments_method"),
+        CheckConstraint("status IN ('pending', 'confirmed', 'rejected')", name="chk_payments_status"),
+        CheckConstraint("amount > 0", name="chk_payments_amount"),
+        Index("idx_payments_order_date", "order_id", "created_at"),
+        Index("idx_payments_status_date", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    payment_number: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("orders.id", onupdate="CASCADE", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    method: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    reference: Mapped[str | None] = mapped_column(String(100))
+    notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        String(12),
+        nullable=False,
+        server_default=text("'pending'"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.current_timestamp(),
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="RESTRICT"),
+    )
+
+    order: Mapped[Order] = relationship(back_populates="payments")
+    reviewed_by_user: Mapped[User | None] = relationship(
+        back_populates="reviewed_payments",
+        foreign_keys=[reviewed_by],
+    )

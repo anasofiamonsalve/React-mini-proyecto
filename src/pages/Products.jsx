@@ -1,7 +1,7 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCart } from "../context/CartContext.jsx";
+import { getStoredSession } from "../utils/session.js";
 import "./Products.css";
 
 const API_URL =
@@ -52,6 +52,10 @@ const formatPrice = (price) =>
 
 const Products = () => {
   const { addToCart, totalItems } = useCart();
+
+  // Solo los usuarios autenticados con rol Cliente pueden usar el carrito.
+  const { token, user } = getStoredSession();
+  const isCustomer = Boolean(token && user && user.role === "Cliente");
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -188,6 +192,11 @@ const Products = () => {
   };
 
   const handleAddToCart = (product) => {
+    // Protección adicional: solamente los clientes pueden agregar productos.
+    if (!isCustomer) {
+      return;
+    }
+
     const result = addToCart(product);
     setCartMessage(result.message);
 
@@ -251,14 +260,16 @@ const Products = () => {
               </div>
             )}
 
-            <Link to="/carrito" className="products-cart-link">
-              🛒 Mi carrito
-              <span>{totalItems}</span>
-            </Link>
+            {isCustomer && (
+              <Link to="/carrito" className="products-cart-link">
+                🛒 Mi carrito
+                <span>{totalItems}</span>
+              </Link>
+            )}
           </div>
         </div>
 
-        {cartMessage && (
+        {isCustomer && cartMessage && (
           <div className="products-cart-message" role="status">
             {cartMessage}
             <Link to="/carrito"> Ver carrito</Link>
@@ -487,16 +498,30 @@ const Products = () => {
                           </Link>
                         </div>
 
-                        <button
-                          type="button"
-                          className="product-add-cart-button"
-                          onClick={() => handleAddToCart(product)}
-                          disabled={isOutOfStock}
-                        >
-                          {isOutOfStock
-                            ? "Producto agotado"
-                            : "＋ Agregar al carrito"}
-                        </button>
+                        {isCustomer ? (
+                          <button
+                            type="button"
+                            className="product-add-cart-button"
+                            onClick={() => handleAddToCart(product)}
+                            disabled={isOutOfStock}
+                          >
+                            {isOutOfStock
+                              ? "Producto agotado"
+                              : "＋ Agregar al carrito"}
+                          </button>
+                        ) : (
+                          <Link
+                            to="/login"
+                            className="product-add-cart-button"
+                            style={{
+                              display: "block",
+                              textAlign: "center",
+                              textDecoration: "none",
+                            }}
+                          >
+                            Inicia sesión para solicitar
+                          </Link>
+                        )}
                       </div>
                     </article>
                   );

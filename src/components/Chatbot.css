@@ -1,0 +1,213 @@
+
+/* CONTENEDOR PRINCIPAL */
+.chatbot-container {
+  position: fixed !important;
+  right: 25px !important;
+  bottom: 25px !important;
+  z-index: 99999 !important;
+  font-family: Arial, sans-serif;
+  box-sizing: border-box;
+}
+
+/* BOTÓN FLOTANTE */
+.chatbot-boton {
+  width: 62px !important;
+  height: 62px !important;
+  border: 3px solid white !important;
+  border-radius: 50% !important;
+  background: #9b6575 !important;
+  color: white !important;
+  font-size: 27px !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  cursor: pointer;
+  box-shadow: 0 5px 18px rgba(80, 40, 50, 0.25);
+  transition: all 0.25s ease;
+}
+
+.chatbot-boton:hover {
+  background: #754653 !important;
+  transform: scale(1.07);
+}
+
+/* VENTANA DEL CHAT */
+.chatbot-ventana {
+  position: absolute !important;
+  right: 0 !important;
+  bottom: 78px !important;
+  width: 360px;
+  height: 490px;
+  max-height: calc(100dvh - 120px);
+  margin: 0 !important;
+  background: #fffaf8;
+  border: 1px solid #efdde0;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 35px rgba(80, 40, 50, 0.20);
+}
+
+/* ENCABEZADO */
+.chatbot-header {
+  background: linear-gradient(135deg, #754653, #a87583);
+  color: white;
+  padding: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.chatbot-header h3 {
+  margin: 0 0 5px;
+  font-family: Georgia, serif;
+  font-size: 19px;
+}
+
+.chatbot-header span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.chatbot-cerrar {
+  background: transparent !important;
+  border: none !important;
+  color: white !important;
+  font-size: 27px !important;
+  cursor: pointer;
+}
+
+/* MENSAJES */
+.chatbot-mensajes {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #fffaf8;
+}
+
+.mensaje {
+  padding: 11px 14px;
+  border-radius: 15px;
+  max-width: 85%;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mensaje.bot {
+  background: #f5e8eb;
+  color: #68434a;
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+
+.mensaje.usuario {
+  background: #906071;
+  color: white;
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+
+/* OPCIONES INICIALES */
+.chatbot-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chatbot-opciones button {
+  background: white !important;
+  color: #855766 !important;
+  border: 1px solid #dcbcc5 !important;
+  padding: 8px 12px !important;
+  border-radius: 18px !important;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chatbot-opciones button:hover {
+  background: #f5e8eb !important;
+}
+
+/* FORMULARIO */
+.chatbot-formulario {
+  display: flex;
+  padding: 13px;
+  border-top: 1px solid #f0dfe3;
+  gap: 8px;
+  background: white;
+}
+
+.chatbot-formulario input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid #e6cdd4;
+  border-radius: 20px;
+  outline: none;
+  font-size: 13px;
+}
+
+.chatbot-formulario input:focus {
+  border-color: #a87583;
+}
+
+.chatbot-formulario button {
+  background: #906071 !important;
+  color: white !important;
+  border: none !important;
+  padding: 10px 15px !important;
+  border-radius: 20px !important;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.chatbot-formulario button:hover {
+  background: #754653 !important;
+}
+
+/* PANTALLAS PEQUEÑAS */
+@media (max-width: 480px) {
+  .chatbot-container {
+    right: 15px !important;
+    bottom: 15px !important;
+  }
+
+  .chatbot-ventana {
+    width: min(350px, calc(100vw - 30px));
+    height: min(470px, calc(100dvh - 110px));
+    bottom: 75px !important;
+  }
+
+  .chatbot-boton {
+    width: 56px !important;
+    height: 56px !important;
+  }
+}
+
+/* CHATBOT ARRIBA DEL BOTÓN DE WHATSAPP */
+.chatbot-container {
+  position: fixed !important;
+  right: 25px !important;
+  bottom: 105px !important;
+  z-index: 99999 !important;
+}
+
+/* VENTANA DEL CHAT */
+.chatbot-ventana {
+  position: absolute !important;
+  right: 0 !important;
+  bottom: 78px !important;
+}
+
+@media (max-width: 480px) {
+  .chatbot-container {
+    right: 15px !important;
+    bottom: 95px !important;
+  }
+}

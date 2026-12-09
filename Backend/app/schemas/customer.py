@@ -1,13 +1,10 @@
-
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 def to_camel(value: str) -> str:
     first, *rest = value.split("_")
     return first + "".join(part.capitalize() for part in rest)
-
 
 class CustomerReservationCreate(BaseModel):
     model_config = ConfigDict(
@@ -25,7 +22,6 @@ class CustomerReservationCreate(BaseModel):
     decoration: str = Field(default="Por definir", min_length=2, max_length=180)
     notes: str = Field(default="", max_length=1000)
 
-
 class CustomerCartItemCreate(BaseModel):
     model_config = ConfigDict(
         alias_generator=to_camel,
@@ -36,7 +32,6 @@ class CustomerCartItemCreate(BaseModel):
     product_id: int = Field(gt=0)
     quantity: int = Field(ge=1, le=20)
 
-
 class CustomerCartCreate(BaseModel):
     model_config = ConfigDict(
         alias_generator=to_camel,
@@ -46,4 +41,5 @@ class CustomerCartCreate(BaseModel):
 
     items: list[CustomerCartItemCreate] = Field(min_length=1, max_length=50)
     expected_date: date | None = None
+    delivery_address: str = Field(min_length=5, max_length=600)
     notes: str = Field(default="", max_length=1000)

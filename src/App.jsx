@@ -15,10 +15,13 @@ import Products from "./pages/Products.jsx";
 import ProductDetail from "./pages/ProductDetail.jsx";
 import Services from "./pages/Services.jsx";
 import Cart from "./pages/Cart.jsx";
+import Checkout from "./pages/Checkout.jsx";
 
 import AdminPanel from "./pages/AdminPanel.jsx";
 import EmployeePanel from "./pages/EmployeePanel.jsx";
 import CustomerPortal from "./pages/CustomerPortal.jsx";
+
+import Chatbot from "./components/Chatbot.jsx";
 
 import { CartProvider } from "./context/CartContext.jsx";
 
@@ -44,6 +47,7 @@ const App = () => {
           <Route path="/productos" element={<Products />} />
           <Route path="/productos/:id" element={<ProductDetail />} />
           <Route path="/carrito" element={<Cart />} />
+          <Route path="/checkout" element={<Checkout />} />
           <Route path="/servicios" element={<Services />} />
 
           {/* AUTENTICACIÓN */}
@@ -76,6 +80,9 @@ const App = () => {
         </Routes>
 
         {!isDashboard && <Footer />}
+
+        {/* ASISTENTE VIRTUAL */}
+        <Chatbot />
       </>
     </CartProvider>
   );
